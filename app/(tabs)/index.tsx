@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { todayIndex, useFridge } from '../../lib/FridgeContext';
 import { AppMascot } from '../../lib/AppMascot';
+import { useLists } from '../../lib/ListsContext';
 import { DAY_MS, emojiFor } from '../../lib/foodInfo';
 import { rankRecipes } from '../../lib/recipes';
 import RecipeCard from '../../lib/RecipeCard';
@@ -24,7 +25,8 @@ const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export default function Beranda() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { fridge, cookedDays, toggleCookedDay, recipes, profile } = useFridge();
+  const { fridge, cookedDays, streak, recipes, profile } = useFridge();
+  const { visibleRecipes } = useLists();
   const [search, setSearch] = useState('');
 
   const hour = new Date().getHours();
@@ -33,7 +35,7 @@ export default function Beranda() {
 
   const best = rankRecipes(
     fridge.map((i) => i.name),
-    recipes
+    visibleRecipes.length > 0 ? visibleRecipes : recipes
   )[0];
   const soonest = [...fridge].sort((a, b) => a.expiresAt - b.expiresAt)[0];
   const expiringCount = fridge.filter(
@@ -85,12 +87,12 @@ export default function Beranda() {
       <View style={styles.summaryRow}>
         <View style={styles.streakCard}>
           <Text style={styles.streakTitle}>Streak masakan</Text>
+          <Text style={styles.streakCount}>🔥 {streak} hari berturut-turut</Text>
           <View style={styles.days}>
             {DAY_LABELS.map((label, index) => (
               <Pressable
                 key={index}
                 style={[styles.day, cookedDays[index] && styles.dayDone]}
-                onPress={() => toggleCookedDay(index)}
               >
                 <Text style={[styles.dayText, cookedDays[index] && styles.dayTextDone]}>
                   {label}
@@ -197,6 +199,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   streakTitle: { fontSize: 19, fontWeight: '500', color: '#2c311e', marginBottom: 10 },
+  streakCount: { fontSize: 12, fontWeight: '600', color: '#2c311e', marginBottom: 8, marginTop: -6 },
   days: {
     flexDirection: 'row',
     flexWrap: 'wrap',

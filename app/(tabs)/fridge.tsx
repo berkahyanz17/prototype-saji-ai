@@ -17,6 +17,7 @@ import { useFridge, type FridgeItem } from '../../lib/FridgeContext';
 import { emojiFor, expiryStatus, type Location, type Tone } from '../../lib/foodInfo';
 import { UNIT_OPTIONS, formatQty } from '../../lib/ingredients';
 import { AppMascot } from '../../lib/AppMascot';
+import ShoppingCard from '../../lib/ShoppingCard';
 
 const TONE_COLORS: Record<Tone, string> = {
   urgent: '#b4541a',
@@ -194,6 +195,7 @@ export default function FridgeScreen() {
         data={visible}
         keyExtractor={(item) => item.id}
         renderItem={renderItem}
+        ListHeaderComponent={<ShoppingCard />}
         ListEmptyComponent={
           fridge.length === 0 ? (
             <View>

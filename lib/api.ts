@@ -47,15 +47,16 @@ export async function analyzePhoto(imageBase64: string): Promise<ScanResult> {
 
 export async function generateRecipes(
   ingredients: string[],
-  prefs?: Prefs
+  prefs?: Prefs,
+  avoid: string[] = []
 ): Promise<Recipe[]> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 90000);
+  const timer = setTimeout(() => controller.abort(), 120000);
   try {
     const res = await fetch(`${SERVER_URL}/recipes`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ ingredients, prefs }),
+      body: JSON.stringify({ ingredients, prefs, avoid }),
       signal: controller.signal,
     });
     if (!res.ok) {

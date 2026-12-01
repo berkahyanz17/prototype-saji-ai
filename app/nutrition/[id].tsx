@@ -10,9 +10,29 @@ export default function NutritionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { recipes } = useFridge();
+  const { recipes, isPlus } = useFridge();
   const recipe = getRecipe(String(id), recipes);
   const n = recipe ? nutritionOf(recipe) : null;
+
+  if (!isPlus) {
+    return (
+      <View style={[styles.container, { paddingTop: insets.top + 12, paddingHorizontal: 16 }]}>
+        <Pressable onPress={() => router.back()} hitSlop={10}>
+          <Ionicons name="arrow-back" size={34} color="#462b0e" />
+        </Pressable>
+        <View style={styles.locked}>
+          <Text style={styles.lockedIcon}>🔒</Text>
+          <Text style={styles.lockedTitle}>Khusus Saji Plus</Text>
+          <Text style={styles.lockedBody}>
+            Detail nutrisi terbuka untuk pelanggan Saji Plus, termasuk selama masa uji coba.
+          </Text>
+          <Pressable style={styles.lockedButton} onPress={() => router.push('/shop')}>
+            <Text style={styles.lockedButtonText}>Lihat Toko</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
 
   // Targets are general daily reference values for a 2000 kcal diet
   const rows = n
@@ -106,6 +126,18 @@ export default function NutritionScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#fff7eb' },
+  locked: { alignItems: 'center', marginTop: 60, paddingHorizontal: 12 },
+  lockedIcon: { fontSize: 56 },
+  lockedTitle: { fontSize: 22, fontWeight: '700', color: '#462b0e', marginTop: 8 },
+  lockedBody: { fontSize: 14, color: '#605c5a', textAlign: 'center', lineHeight: 21, marginTop: 8 },
+  lockedButton: {
+    backgroundColor: '#20392e',
+    borderRadius: 14,
+    paddingVertical: 13,
+    paddingHorizontal: 28,
+    marginTop: 20,
+  },
+  lockedButtonText: { color: '#d0e588', fontWeight: '700', fontSize: 15 },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 14 },
   title: { fontSize: 22, fontWeight: '700', color: '#462b0e' },
   headRow: { flexDirection: 'row', gap: 14, marginBottom: 16 },

@@ -1,3 +1,5 @@
+import { findIngredient } from './ingredients';
+
 export type RecipeIngredient = {
   name: string;
   amount: string;
@@ -201,6 +203,13 @@ export const RECIPES: Recipe[] = [
   },
 ];
 
+// True when the fridge holds this ingredient (matched through the ingredient database)
+function isInFridge(name: string, fridgeNames: string[]) {
+  const lower = name.toLowerCase();
+  const db = findIngredient(lower);
+  return fridgeNames.some((n) => n === lower || (!!db && (n === db.name || n === db.id)));
+}
+
 export function getRecipe(id: string, list: Recipe[] = RECIPES) {
   return list.find((r) => r.id === id);
 }
@@ -210,7 +219,8 @@ export function matchRecipe(recipe: Recipe, fridgeNames: string[]) {
     ingredient,
     ready:
       !!ingredient.staple ||
-      fridgeNames.some((n) => ingredient.keywords.some((k) => n.includes(k))),
+      fridgeNames.some((n) => ingredient.keywords.some((k) => n.includes(k))) ||
+      isInFridge(ingredient.name, fridgeNames),
   }));
   return {
     items,

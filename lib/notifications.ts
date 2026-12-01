@@ -15,6 +15,8 @@ export type Reminder = {
   body: string;
 };
 
+export type StreakInfo = { days: number; cookedToday: boolean };
+
 export function setupNotifications() {
   Notifications.setNotificationHandler({
     handleNotification: async () => ({
@@ -26,7 +28,7 @@ export function setupNotifications() {
   });
   if (Platform.OS === 'android') {
     Notifications.setNotificationChannelAsync(CHANNEL, {
-      name: 'Pengingat kedaluwarsa',
+      name: 'Pengingat Saji AI',
       importance: Notifications.AndroidImportance.DEFAULT,
     }).catch(() => {});
   }
@@ -65,7 +67,7 @@ const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const whenText = (days: number) =>
   days <= 0 ? 'hari ini' : days === 1 ? 'besok' : `dalam ${days} hari`;
 
-// The reminders that should exist for this fridge and these settings
+// The expiry reminders that should exist for this fridge and these settings
 export function planReminders(fridge: FridgeItem[], prefs: Prefs): Reminder[] {
   if (!prefs.notify) return [];
 
@@ -118,10 +120,39 @@ export function planReminders(fridge: FridgeItem[], prefs: Prefs): Reminder[] {
     });
 }
 
-async function run(fridge: FridgeItem[], prefs: Prefs) {
+// One reminder to keep the cooking streak alive
+export function planStreakReminder(streak: StreakInfo, prefs: Prefs): Reminder | null {
+  if (!prefs.notifyStreak || streak.days <= 0) return null;
+
+  const now = Date.now();
+  const at = new Date();
+  at.setHours(prefs.streakHour, 0, 0, 0);
+
+  if (streak.cookedToday) {
+    // Already cooked today: remind tomorrow to extend the streak
+    at.setDate(at.getDate() + 1);
+  } else if (at.getTime() <= now) {
+    // Too late for today's reminder
+    return null;
+  }
+
+  return {
+    at: at.getTime(),
+    when: 'streak',
+    names: [],
+    title: 'Jaga streak masakmu',
+    body: streak.cookedToday
+      ? `Streak ${streak.days} hari! Masak lagi hari ini supaya jadi ${streak.days + 1}.`
+      : `Streak ${streak.days} hari hampir putus. Masak hari ini untuk menjaganya!`,
+  };
+}
+
+async function run(fridge: FridgeItem[], prefs: Prefs, streak: StreakInfo) {
   await Notifications.cancelAllScheduledNotificationsAsync();
 
   const reminders = planReminders(fridge, prefs);
+  const streakReminder = planStreakReminder(streak, prefs);
+  if (streakReminder) reminders.push(streakReminder);
   if (reminders.length === 0) return;
 
   const permission = await Notifications.getPermissionsAsync();
@@ -142,7 +173,7 @@ async function run(fridge: FridgeItem[], prefs: Prefs) {
 // Runs one reschedule at a time so quick changes don't create duplicates
 let queue: Promise<void> = Promise.resolve();
 
-export function scheduleExpiryReminders(fridge: FridgeItem[], prefs: Prefs) {
-  queue = queue.then(() => run(fridge, prefs)).catch(() => {});
+export function scheduleExpiryReminders(fridge: FridgeItem[], prefs: Prefs, streak: StreakInfo) {
+  queue = queue.then(() => run(fridge, prefs, streak)).catch(() => {});
   return queue;
 }

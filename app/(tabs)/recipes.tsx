@@ -18,6 +18,7 @@ import { matchRecipe, rankRecipes } from '../../lib/recipes';
 import { generateRecipes } from '../../lib/api';
 import RecipeCard from '../../lib/RecipeCard';
 import AdCard from '../../lib/AdCard';
+import { useLists } from '../../lib/ListsContext';
 import { CreditPill } from '../../lib/CreditPill';
 import { openPaywall } from '../../lib/PaywallHost';
 
@@ -41,7 +42,7 @@ export default function RecipesScreen() {
     spendCredit,
   } = useFridge();
   const { q: qParam } = useLocalSearchParams<{ q?: string }>();
-
+  const { visibleRecipes, hidden } = useLists();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('All');
   const [sortFast, setSortFast] = useState(false);
@@ -64,7 +65,8 @@ export default function RecipesScreen() {
     try {
       const result = await generateRecipes(
         fridge.map((i) => i.name),
-        prefs
+                prefs,
+        hidden.map((h) => h.name)
       );
       if (result.length === 0) {
         Alert.alert('Belum ada hasil', 'AI tidak menghasilkan resep. Coba lagi.');
@@ -90,7 +92,7 @@ export default function RecipesScreen() {
       .filter((r) => r.name.toLowerCase().includes(q))
       .map((recipe) => ({ recipe, ...matchRecipe(recipe, names) }));
   } else {
-    list = rankRecipes(names, recipes).filter(({ recipe, readyCount, total }) => {
+    list = rankRecipes(names, visibleRecipes).filter(({ recipe, readyCount, total }) => {
       if (!recipe.name.toLowerCase().includes(q)) return false;
       if (filter === 'Rekomendasi') return readyCount / total >= 0.6;
       if (filter === 'Favorit') return favorites.includes(recipe.id);
@@ -123,9 +125,10 @@ export default function RecipesScreen() {
       <View style={[styles.top, { paddingTop: insets.top + 12 }]}>
         <Text style={styles.title}>Resep masakan</Text>
         <View style={styles.subRow}>
-          <Text style={styles.subtitle}>ide kuliner andalan</Text>
+          <Text style={styles.subtitle}>bahan yang lo punya</Text>
           <CreditPill />
         </View>
+
         <View style={styles.buttons}>
           <Pressable
             style={[styles.aiButton, generating && styles.aiDisabled]}

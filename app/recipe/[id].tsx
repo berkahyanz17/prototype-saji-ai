@@ -1,9 +1,10 @@
-import { View, Text, Pressable, ScrollView, StyleSheet, Image } from '../../lib/ui';
+import { View, Text, Pressable, ScrollView, StyleSheet, Image, Alert } from '../../lib/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFridge } from '../../lib/FridgeContext';
-import { nutritionOf } from '../../lib/ingredients';
+import { useLists } from '../../lib/ListsContext';
+import { nutritionOf, parseAmount } from '../../lib/ingredients';
 import { formatRp } from '../../lib/prefs';
 import { getRecipe, matchRecipe } from '../../lib/recipes';
 
@@ -11,7 +12,8 @@ export default function RecipeDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { fridge, favorites, toggleFavorite, recipes } = useFridge();
+  const { fridge, favorites, toggleFavorite, recipes, isPlus } = useFridge();
+  const { hideRecipe, shopping, addShopping } = useLists();
   const recipe = getRecipe(String(id), recipes);
 
   if (!recipe) {
@@ -31,7 +33,63 @@ export default function RecipeDetail() {
   );
   const n = nutritionOf(recipe);
   const isFav = favorites.includes(recipe.id);
-  const missing = items.filter((i) => !i.ready).map((i) => i.ingredient.name);
+  const missingItems = items.filter((i) => !i.ready);
+  const missing = missingItems.map((i) => i.ingredient.name);
+  const canCook = readyCount === total;
+  const alreadyListed = missingItems.every(({ ingredient }) =>
+    shopping.some((s) => s.name.toLowerCase() === ingredient.name.toLowerCase())
+  );
+
+  const openNutrition = () => {
+    if (isPlus) {
+      router.push({ pathname: '/nutrition/[id]', params: { id: recipe.id } });
+      return;
+    }
+    Alert.alert(
+      'Khusus Saji Plus',
+      'Detail nutrisi terbuka untuk pelanggan Saji Plus, termasuk selama masa uji coba.',
+      [
+        { text: 'Nanti', style: 'cancel' },
+        { text: 'Lihat Toko', onPress: () => router.push('/shop') },
+      ]
+    );
+  };
+
+  const hide = () =>
+    Alert.alert(
+      'Sembunyikan resep ini?',
+      'Resep tidak akan muncul lagi dan AI akan menghindari resep serupa. Bisa dibatalkan di Pengaturan > Resep disembunyikan.',
+      [
+        { text: 'Batal', style: 'cancel' },
+        {
+          text: 'Sembunyikan',
+          style: 'destructive',
+          onPress: () => {
+            hideRecipe(recipe);
+            router.back();
+          },
+        },
+      ]
+    );
+
+  const addMissing = () => {
+    const added = addShopping(
+      missingItems.map(({ ingredient }) => {
+        const p = parseAmount(ingredient.amount);
+        return { name: ingredient.name, qty: p?.qty, unit: p?.unit, recipe: recipe.name };
+      })
+    );
+    Alert.alert(
+      'Daftar belanja',
+      added > 0
+        ? `${added} bahan ditambahkan ke daftar belanja.`
+        : 'Semua bahan itu sudah ada di daftar belanja.',
+      [
+        { text: 'OK', style: 'cancel' },
+        { text: 'Buka Lemari', onPress: () => router.navigate('/fridge') },
+      ]
+    );
+  };
 
   return (
     <View style={styles.container}>
@@ -48,7 +106,7 @@ export default function RecipeDetail() {
           </Pressable>
           <Text style={styles.topTitle}>Resep</Text>
           <View style={styles.actions}>
-            {recipe.custom && (
+            {recipe.custom ? (
               <Pressable
                 style={styles.roundButton}
                 onPress={() =>
@@ -57,6 +115,10 @@ export default function RecipeDetail() {
                 hitSlop={10}
               >
                 <Ionicons name="create-outline" size={22} color="#462b0e" />
+              </Pressable>
+            ) : (
+              <Pressable style={styles.roundButton} onPress={hide} hitSlop={10}>
+                <Ionicons name="eye-off-outline" size={22} color="#462b0e" />
               </Pressable>
             )}
             <Pressable
@@ -83,12 +145,8 @@ export default function RecipeDetail() {
 
         <View style={styles.nameRow}>
           <Text style={styles.name}>{recipe.name}</Text>
-          <Pressable
-            onPress={() =>
-              router.push({ pathname: '/nutrition/[id]', params: { id: recipe.id } })
-            }
-          >
-            <Text style={styles.link}>detail nutrisi</Text>
+          <Pressable onPress={openNutrition}>
+            <Text style={styles.link}>{isPlus ? 'detail nutrisi' : '🔒 detail nutrisi'}</Text>
           </Pressable>
         </View>
 
@@ -145,14 +203,35 @@ export default function RecipeDetail() {
       </ScrollView>
 
       <View style={[styles.bottom, { paddingBottom: insets.bottom + 12 }]}>
+        {!canCook && (
+          <Pressable
+            style={[styles.shopButton, alreadyListed && styles.shopDone]}
+            onPress={addMissing}
+            disabled={alreadyListed}
+          >
+            <Ionicons
+              name={alreadyListed ? 'checkmark-circle' : 'cart-outline'}
+              size={20}
+              color="#20392e"
+            />
+            <Text style={styles.shopText}>
+              {alreadyListed
+                ? 'Sudah di daftar belanja'
+                : 'Tambah bahan kurang ke daftar belanja'}
+            </Text>
+          </Pressable>
+        )}
         <Pressable
-          style={styles.cookButton}
+          style={[styles.cookButton, !canCook && styles.cookDisabled]}
+          disabled={!canCook}
           onPress={() =>
             router.push({ pathname: '/cook/[id]', params: { id: recipe.id } })
           }
         >
-          <Text style={styles.cookText}>Ayo masak</Text>
-          <Ionicons name="chevron-forward" size={22} color="#fff" />
+          <Text style={styles.cookText}>
+            {canCook ? 'Ayo masak' : 'Lengkapi bahan dulu'}
+          </Text>
+          {canCook && <Ionicons name="chevron-forward" size={22} color="#fff" />}
         </Pressable>
       </View>
     </View>
@@ -239,6 +318,18 @@ const styles = StyleSheet.create({
   ingAmount: { fontSize: 11, color: '#605c5a' },
   missing: { fontSize: 13, color: '#b4541a', marginTop: 16 },
   bottom: { paddingHorizontal: 16, paddingTop: 8, backgroundColor: '#fff7eb' },
+  shopButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#d4e8a2',
+    borderRadius: 14,
+    paddingVertical: 13,
+    marginBottom: 10,
+  },
+  shopDone: { opacity: 0.7 },
+  shopText: { fontSize: 14, fontWeight: '700', color: '#20392e' },
   cookButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -248,5 +339,6 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     gap: 8,
   },
+  cookDisabled: { backgroundColor: '#b9ad9c' },
   cookText: { color: '#fff', fontSize: 17, fontWeight: '600' },
 });

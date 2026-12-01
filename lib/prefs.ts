@@ -6,6 +6,8 @@ export type Prefs = {
   notify: boolean;
   notifyDaysBefore: number;
   notifyHour: number;
+  notifyStreak: boolean;
+  streakHour: number;
 };
 
 export const DEFAULT_PREFS: Prefs = {
@@ -16,6 +18,8 @@ export const DEFAULT_PREFS: Prefs = {
   notify: false,
   notifyDaysBefore: 1,
   notifyHour: 8,
+  notifyStreak: false,
+  streakHour: 17,
 };
 
 export const CUISINES = [
@@ -47,6 +51,7 @@ export const EQUIPMENT = [
 
 export const REMIND_DAYS = [1, 2, 3];
 export const REMIND_HOURS = [7, 8, 12, 18];
+export const STREAK_HOURS = [12, 15, 17, 19, 21];
 
 export const formatRp = (n: number) =>
   Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
@@ -81,5 +86,14 @@ export function sanitizePrefs(raw: unknown): Prefs {
       p.notifyHour <= 23
         ? p.notifyHour
         : DEFAULT_PREFS.notifyHour,
+    notifyStreak:
+      typeof p.notifyStreak === 'boolean' ? p.notifyStreak : DEFAULT_PREFS.notifyStreak,
+    streakHour:
+      typeof p.streakHour === 'number' &&
+      Number.isInteger(p.streakHour) &&
+      p.streakHour >= 0 &&
+      p.streakHour <= 23
+        ? p.streakHour
+        : DEFAULT_PREFS.streakHour,
   };
 }

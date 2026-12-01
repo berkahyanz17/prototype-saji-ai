@@ -1,27 +1,36 @@
 import { useState } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Alert,
-} from '../lib/ui';
+import { View, Text, TextInput, Pressable, ScrollView, StyleSheet, Alert } from '../lib/ui';
+import { KeyboardAvoidingView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFridge } from '../lib/FridgeContext';
-import { guessCategory, type Category, type Location } from '../lib/foodInfo';
-import { UNIT_OPTIONS } from '../lib/ingredients';
+import { emojiFor, guessCategory, type Category, type Location } from '../lib/foodInfo';
+import { INGREDIENTS, UNIT_OPTIONS, findIngredient, type Ingredient } from '../lib/ingredients';
 
-const CATEGORIES: Category[] = ['Sayur', 'Buah', 'Bumbu', 'Produk susu', 'Protein', 'Karbo', 'Lainnya'];
+const CATEGORIES: Category[] = [
+  'Sayur',
+  'Buah',
+  'Bumbu',
+  'Produk susu',
+  'Protein',
+  'Karbo',
+  'Lainnya',
+];
 const UNITS = UNIT_OPTIONS;
 const LOCATIONS: { label: string; value: Location }[] = [
   { label: 'Lemari', value: 'rak' },
   { label: 'Kulkas', value: 'kulkas' },
   { label: 'Freezer', value: 'freezer' },
 ];
+
+const POPULAR_IDS = [
+  'telur', 'bawang-merah', 'bawang-putih', 'tomat', 'cabai', 'nasi',
+  'ayam', 'tahu', 'tempe', 'wortel', 'kecap-manis', 'minyak',
+];
+const POPULAR = POPULAR_IDS.map((id) => INGREDIENTS.find((i) => i.id === id)).filter(
+  (i): i is Ingredient => !!i
+);
 
 // Accepts DD-MM-YYYY, DD/MM/YYYY or DD.MM.YYYY
 const parseDate = (text: string): number | null => {
@@ -92,13 +101,30 @@ export default function AddIngredient() {
   const [location, setLocation] = useState<Location>('rak');
   const [open, setOpen] = useState<'category' | 'unit' | null>(null);
 
-  // Until you pick one, the category is guessed from the name
-  const shownCategory = category ?? (name.trim() ? guessCategory(name) : null);
+  const q = name.trim().toLowerCase();
+  const db = q ? findIngredient(q) : undefined;
+
+  // Chips: matches while typing, popular ingredients while the field is empty
+  const chips = q
+    ? INGREDIENTS.filter(
+        (i) => i.name.includes(q) || i.aliases.some((a) => a.toLowerCase().startsWith(q))
+      ).slice(0, 10)
+    : POPULAR;
+
+  const shownCategory = category ?? (db ? db.category : q ? guessCategory(q) : null);
+
+  const pick = (i: Ingredient) => {
+    setName(i.name);
+    setCategory(i.category);
+    setUnit(i.unit);
+    setLocation(i.location);
+    setOpen(null);
+  };
 
   const save = () => {
     const trimmed = name.trim();
     if (!trimmed) {
-      Alert.alert('Nama bahan kosong', 'Isi nama bahan dulu.');
+      Alert.alert('Nama bahan kosong', 'Isi atau pilih nama bahan dulu.');
       return;
     }
 
@@ -123,7 +149,7 @@ export default function AddIngredient() {
 
     const outcome = addItem({
       name: trimmed,
-      category: category ?? guessCategory(trimmed),
+      category: category ?? db?.category ?? guessCategory(trimmed),
       location,
       quantity: qty,
       unit: qty ? unit : undefined,
@@ -137,11 +163,14 @@ export default function AddIngredient() {
       );
       return;
     }
+    if (outcome === 'merged') {
+      Alert.alert('Stok ditambahkan', `Jumlah ${trimmed} di lemarimu bertambah.`);
+    }
     router.back();
   };
 
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView style={styles.container} behavior="padding">
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
@@ -165,6 +194,32 @@ export default function AddIngredient() {
           placeholder="Contoh: Wortel"
           placeholderTextColor="#9a8c7c"
         />
+
+        <Text style={styles.chipsLabel}>
+          {q ? 'Cocok di database' : 'Bahan umum di database'}
+        </Text>
+        <View style={styles.chips}>
+          {chips.map((i) => (
+            <Pressable
+              key={i.id}
+              style={[styles.chip, q === i.name && styles.chipActive]}
+              onPress={() => pick(i)}
+            >
+              <Text style={styles.chipEmoji}>{emojiFor(i.name, i.category)}</Text>
+              <Text style={[styles.chipText, q === i.name && styles.chipTextActive]}>
+                {i.name}
+              </Text>
+            </Pressable>
+          ))}
+          {chips.length === 0 && (
+            <Text style={styles.noMatch}>Tidak ada yang cocok di database.</Text>
+          )}
+        </View>
+        {q !== '' && !db && (
+          <Text style={styles.warn}>
+            Bahan ini belum ada di database. Tetap bisa disimpan, tanpa data nutrisi.
+          </Text>
+        )}
 
         <Text style={styles.label}>Kategori</Text>
         <Dropdown
@@ -243,7 +298,7 @@ export default function AddIngredient() {
           <Text style={styles.saveText}>Simpan Bahan</Text>
         </Pressable>
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -271,6 +326,23 @@ const styles = StyleSheet.create({
   },
   inputText: { fontSize: 15, color: '#2b2118' },
   placeholder: { fontSize: 15, color: '#9a8c7c' },
+  chipsLabel: { fontSize: 12, color: '#7a6a58', marginTop: 10, marginBottom: 6 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#d4e8a2',
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  chipActive: { backgroundColor: '#20392e' },
+  chipEmoji: { fontSize: 15 },
+  chipText: { fontSize: 13, fontWeight: '600', color: '#0c361d' },
+  chipTextActive: { color: '#d0e588' },
+  noMatch: { fontSize: 12, color: '#8a7a68' },
+  warn: { fontSize: 12, color: '#b4541a', marginTop: 8 },
   options: {
     backgroundColor: '#fffaf3',
     borderWidth: 1,

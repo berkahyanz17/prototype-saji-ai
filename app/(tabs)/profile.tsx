@@ -22,7 +22,7 @@ export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
     const {
     favorites,
-    cookedDays,
+    streak,
     usedCount,
     cookedRecipeIds,
     prefs,
@@ -31,7 +31,7 @@ export default function ProfileScreen() {
     isPlus,
   } = useFridge();
 
-  const streak = cookedDays.filter(Boolean).length;
+
   const rate = wasteRate(impact);
   const { cosmetics, profilePhoto } = useCosmetics();
   const look = effectiveCosmetics(cosmetics, isPlus);
@@ -103,11 +103,17 @@ export default function ProfileScreen() {
           </View>
           <Text style={styles.shortcutLabel}>Toko</Text>
         </Pressable>
-        <Pressable style={styles.shortcut} onPress={() => router.push('/costumize')}>
+        <Pressable style={styles.shortcut} onPress={() => router.push('/customize')}>
           <View style={styles.shortcutBox}>
             <Ionicons name="color-palette-outline" size={26} color="#462b0e" />
           </View>
           <Text style={styles.shortcutLabel}>Customisasi</Text>
+        </Pressable>
+        <Pressable style={styles.shortcut} onPress={() => router.push('/ingredients')}>
+          <View style={styles.shortcutBox}>
+            <Ionicons name="nutrition-outline" size={26} color="#462b0e" />
+          </View>
+          <Text style={styles.shortcutLabel}>Bahan</Text>
         </Pressable>
       </View>
 

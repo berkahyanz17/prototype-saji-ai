@@ -19,9 +19,10 @@ import {
   type Ingredient,
   type StockChange,
 } from './ingredients';
-import { AD_REWARD, FREE_DAILY, MAX_ADS, type PlanId } from './plan';
+import { AD_REWARD, FREE_DAILY, MAX_ADS, TRIAL_DAYS, type PlanId } from './plan';
 import { DEFAULT_PREFS, sanitizePrefs, type Prefs } from './prefs';
 import { RECIPES, type Recipe } from './recipes';
+import { computeStreak, dayKeyOf, weekFlags } from './streak';
 
 export type FridgeItem = {
   id: string;
@@ -106,7 +107,7 @@ const isRecipe = (r: unknown): r is Recipe =>
 
 const STORAGE_KEY = 'saji-state-v1';
 
-// Identifies the current week, so the streak resets every Monday
+// Identifies the current week (used only to migrate streaks saved by older versions)
 const weekKey = () => {
   const d = new Date();
   d.setDate(d.getDate() - todayIndex());
@@ -198,8 +199,9 @@ type AppState = {
   clearFridge: () => void;
   favorites: string[];
   toggleFavorite: (id: string) => void;
-  cookedDays: boolean[];
-  toggleCookedDay: (index: number) => void;
+  cookedDays: boolean[]; // this week, Monday..Sunday (derived from the cooking history)
+  streak: number; // consecutive days with a cooked recipe
+  cookedToday: boolean;
   cookRecipe: (recipeId: string, changes: StockChange[]) => void;
   usedCount: number;
   cookedRecipeIds: string[];
@@ -215,9 +217,12 @@ type AppState = {
   resetImpact: () => void;
   profile: UserProfile;
   setProfile: (profile: UserProfile) => void;
-  // Credits and Saji Plus (demo)
-  isPlus: boolean;
+  // Credits, trial and Saji Plus (demo)
+  isPlus: boolean; // paid/demo plan OR free trial
   plus: PlusState;
+  onTrial: boolean;
+  trialEnded: boolean;
+  trialDaysLeft: number;
   creditsLeft: number;
   adsLeft: number;
   canSpend: () => boolean;
@@ -243,9 +248,8 @@ export function FridgeProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<UserProfile>(DEFAULT_PROFILE);
   const [credits, setCredits] = useState<Credits>(freshCredits);
   const [plus, setPlus] = useState<PlusState>(INACTIVE_PLUS);
-  const [cookedDays, setCookedDays] = useState<boolean[]>(
-    new Array<boolean>(7).fill(false)
-  );
+  const [cookDates, setCookDates] = useState<string[]>([]);
+  const [installedAt, setInstalledAt] = useState<number>(() => Date.now());
 
   // Load saved data once on startup
   useEffect(() => {
@@ -265,13 +269,29 @@ export function FridgeProvider({ children }: { children: ReactNode }) {
           if (saved.profile) setProfile(sanitizeProfile(saved.profile));
           if (saved.credits) setCredits(sanitizeCredits(saved.credits));
           if (saved.plus) setPlus(sanitizePlus(saved.plus));
+          if (typeof saved.installedAt === 'number') setInstalledAt(saved.installedAt);
+
+          // Cooking history. Older versions only saved this week's flags: convert them.
+          const dates: string[] = Array.isArray(saved.cookDates)
+            ? saved.cookDates.filter((x: unknown) => typeof x === 'string')
+            : [];
           if (
+            !Array.isArray(saved.cookDates) &&
             saved.weekKey === weekKey() &&
-            Array.isArray(saved.cookedDays) &&
-            saved.cookedDays.length === 7
+            Array.isArray(saved.cookedDays)
           ) {
-            setCookedDays(saved.cookedDays);
+            const monday = new Date();
+            monday.setHours(12, 0, 0, 0);
+            monday.setDate(monday.getDate() - todayIndex());
+            saved.cookedDays.forEach((v: unknown, i: number) => {
+              if (v === true) {
+                const d = new Date(monday);
+                d.setDate(monday.getDate() + i);
+                dates.push(dayKeyOf(d));
+              }
+            });
           }
+          setCookDates(dates);
         }
       } catch {
         // ignore corrupted data and start fresh
@@ -288,7 +308,7 @@ export function FridgeProvider({ children }: { children: ReactNode }) {
       JSON.stringify({
         fridge,
         favorites,
-        cookedDays,
+        cookDates,
         aiRecipes,
         userRecipes,
         usedCount,
@@ -298,14 +318,14 @@ export function FridgeProvider({ children }: { children: ReactNode }) {
         profile,
         credits,
         plus,
-        weekKey: weekKey(),
+        installedAt,
       })
     ).catch(() => {});
   }, [
     loaded,
     fridge,
     favorites,
-    cookedDays,
+    cookDates,
     aiRecipes,
     userRecipes,
     usedCount,
@@ -315,13 +335,26 @@ export function FridgeProvider({ children }: { children: ReactNode }) {
     profile,
     credits,
     plus,
+    installedAt,
   ]);
+
+  // Streak and this week's days
+  const { streak, cookedToday } = computeStreak(cookDates);
+  const cookedDays = weekFlags(cookDates);
+
+  // Free trial after installing
+  const trialEndsAt = installedAt + TRIAL_DAYS * DAY_MS;
+  const onTrial = !plus.active && Date.now() < trialEndsAt;
+  const trialEnded = !plus.active && Date.now() >= trialEndsAt;
+  const trialDaysLeft = onTrial
+    ? Math.max(1, Math.ceil((trialEndsAt - Date.now()) / DAY_MS))
+    : 0;
+  const isPlus = plus.active || onTrial;
 
   // Credits for today
   const today = currentCredits(credits);
   const creditsLeft = Math.max(0, FREE_DAILY + today.bonus - today.used);
   const adsLeft = Math.max(0, MAX_ADS - today.ads);
-  const isPlus = plus.active;
 
   const canSpend = () => isPlus || creditsLeft > 0;
 
@@ -489,9 +522,6 @@ export function FridgeProvider({ children }: { children: ReactNode }) {
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     );
 
-  const toggleCookedDay = (index: number) =>
-    setCookedDays((prev) => prev.map((v, i) => (i === index ? !v : v)));
-
   const saveUserRecipe = (recipe: Recipe) =>
     setUserRecipes((prev) =>
       prev.some((r) => r.id === recipe.id)
@@ -504,7 +534,7 @@ export function FridgeProvider({ children }: { children: ReactNode }) {
     setFavorites((prev) => prev.filter((x) => x !== id));
   };
 
-  // Applies the stock changes, records the impact, marks today in the streak
+  // Applies the stock changes, records the impact, and adds today to the cooking history
   const cookRecipe = (recipeId: string, changes: StockChange[]) => {
     const now = Date.now();
     let usedGrams = 0;
@@ -544,11 +574,14 @@ export function FridgeProvider({ children }: { children: ReactNode }) {
       setUsedCount((c) => c + changes.length);
     }
     setCookedRecipeIds((prev) => (prev.includes(recipeId) ? prev : [...prev, recipeId]));
-    setCookedDays((prev) => prev.map((v, i) => (i === todayIndex() ? true : v)));
+
+    const todayKey = dayKeyOf(new Date());
+    setCookDates((prev) => (prev.includes(todayKey) ? prev : [...prev, todayKey].slice(-400)));
   };
 
   const resetImpact = () => setImpact(newImpact());
 
+  // Note: the install date is kept, so resetting data does not restart the free trial
   const resetAll = () => {
     setFridge([]);
     setFavorites([]);
@@ -561,7 +594,7 @@ export function FridgeProvider({ children }: { children: ReactNode }) {
     setProfile(DEFAULT_PROFILE);
     setCredits(freshCredits());
     setPlus(INACTIVE_PLUS);
-    setCookedDays(new Array<boolean>(7).fill(false));
+    setCookDates([]);
   };
 
   if (!loaded) return null;
@@ -578,7 +611,8 @@ export function FridgeProvider({ children }: { children: ReactNode }) {
         favorites,
         toggleFavorite,
         cookedDays,
-        toggleCookedDay,
+        streak,
+        cookedToday,
         cookRecipe,
         usedCount,
         cookedRecipeIds,
@@ -596,6 +630,9 @@ export function FridgeProvider({ children }: { children: ReactNode }) {
         setProfile,
         isPlus,
         plus,
+        onTrial,
+        trialEnded,
+        trialDaysLeft,
         creditsLeft,
         adsLeft,
         canSpend,

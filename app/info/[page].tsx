@@ -1,6 +1,7 @@
 import { View, Text, Pressable, ScrollView, StyleSheet } from '../../lib/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import Constants from 'expo-constants';
+import { CHANGELOG } from '../../lib/changelog';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -118,7 +119,19 @@ export default function InfoScreen() {
           </View>
         ))}
 
-        {page === 'about' && <Text style={styles.version}>Versi {version}</Text>}
+                {page === 'about' && (
+          <>
+            <View style={styles.card}>
+              <Text style={styles.heading}>Yang baru di versi {CHANGELOG[0].version}</Text>
+              {CHANGELOG[0].items.map((item) => (
+                <Text key={item} style={styles.body}>
+                  • {item}
+                </Text>
+              ))}
+            </View>
+            <Text style={styles.version}>Versi {version}</Text>
+          </>
+        )}
       </ScrollView>
     </View>
   );

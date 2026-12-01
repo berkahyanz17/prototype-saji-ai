@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFridge } from '../lib/FridgeContext';
+import { AppMascot } from '../lib/AppMascot';
 import { openPaywall } from '../lib/PaywallHost';
 import { AD_REWARD, BENEFITS, FREE_DAILY, PLANS, type PlanId } from '../lib/plan';
 import { formatRp } from '../lib/prefs';
@@ -11,7 +12,16 @@ import { formatRp } from '../lib/prefs';
 export default function ShopScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { isPlus, plus, creditsLeft, adsLeft, activatePlus, cancelPlus } = useFridge();
+  const {
+    isPlus,
+    plus,
+    onTrial,
+    trialDaysLeft,
+    creditsLeft,
+    adsLeft,
+    activatePlus,
+    cancelPlus,
+  } = useFridge();
   const [plan, setPlan] = useState<PlanId>('tahunan');
 
   const subscribe = () =>
@@ -24,7 +34,9 @@ export default function ShopScreen() {
           text: 'Aktifkan',
           onPress: () => {
             activatePlus(plan);
-            Alert.alert('Saji Plus aktif', 'Terima kasih! Scan dan resep AI kini tanpa batas.');
+            Alert.alert('Saji Plus aktif', 'Terima kasih! Scan dan resep AI kini tanpa batas.', undefined, {
+              mascot: 'senang',
+            });
           },
         },
       ]
@@ -64,7 +76,17 @@ export default function ShopScreen() {
           ))}
         </View>
 
-        {isPlus ? (
+        {onTrial && (
+          <View style={styles.trialCard}>
+            <Text style={styles.trialTitle}>Uji coba gratis: sisa {trialDaysLeft} hari</Text>
+            <Text style={styles.trialSub}>
+              Semua fitur Saji Plus terbuka. Berlangganan sebelum masa uji coba berakhir agar
+              tetap terbuka.
+            </Text>
+          </View>
+        )}
+
+        {plus.active ? (
           <View style={styles.activeCard}>
             <Text style={styles.activeTitle}>Saji Plus aktif</Text>
             <Text style={styles.activeSub}>Paket {planTitle} (demo)</Text>
@@ -117,9 +139,16 @@ export default function ShopScreen() {
         </View>
 
         <Text style={styles.section}>Kustomisasi profil</Text>
-        <View style={[styles.creditCard, styles.disabled]}>
-          <Text style={styles.creditLabel}>Bingkai, latar, dan skin maskot. Segera hadir.</Text>
-        </View>
+        <Pressable style={styles.customCard} onPress={() => router.push('/customize')}>
+          <AppMascot mood="senang" size={64} />
+          <View style={styles.customInfo}>
+            <Text style={styles.customTitle}>Bingkai, latar, dan skin maskot</Text>
+            <Text style={styles.customSub}>
+              {isPlus ? 'Semua item terbuka' : 'Sebagian item khusus Saji Plus'}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color="#462b0e" />
+        </Pressable>
 
         <View style={styles.note}>
           <Text style={styles.noteText}>
@@ -140,6 +169,9 @@ const styles = StyleSheet.create({
   heroTitle: { fontSize: 26, fontWeight: '700', color: '#d0e588', marginBottom: 4 },
   benefit: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   benefitText: { flex: 1, fontSize: 14, color: '#fff' },
+  trialCard: { backgroundColor: '#d0e588', borderRadius: 18, padding: 14, marginTop: 14 },
+  trialTitle: { fontSize: 16, fontWeight: '700', color: '#2c311e' },
+  trialSub: { fontSize: 12, color: '#2c311e', marginTop: 4, lineHeight: 18 },
   section: { fontSize: 17, fontWeight: '700', color: '#462b0e', marginTop: 20, marginBottom: 10 },
   plans: { flexDirection: 'row', gap: 12 },
   plan: {
@@ -192,6 +224,17 @@ const styles = StyleSheet.create({
   },
   adText: { color: '#fff', fontWeight: '600', fontSize: 14 },
   disabled: { opacity: 0.5 },
+  customCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#fbefc8',
+    borderRadius: 18,
+    padding: 12,
+  },
+  customInfo: { flex: 1 },
+  customTitle: { fontSize: 15, fontWeight: '700', color: '#462b0e' },
+  customSub: { fontSize: 12, color: '#605c5a', marginTop: 2 },
   note: { backgroundColor: '#fffaf3', borderRadius: 14, padding: 12, marginTop: 20 },
   noteText: { fontSize: 12, color: '#605c5a', lineHeight: 18 },
 });

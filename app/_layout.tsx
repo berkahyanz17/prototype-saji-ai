@@ -15,6 +15,8 @@ import Reminders from '../lib/Reminders';
 import { AlertHost } from '../lib/AlertHost';
 import { PaywallHost } from '../lib/PaywallHost';
 import { CosmeticsProvider } from '../lib/CosmeticsContext';
+import { SoundProvider } from '../lib/SoundContext';
+import { ListsProvider } from '../lib/ListsContext';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -35,6 +37,8 @@ export default function RootLayout() {
   return (
     <FridgeProvider>
       <CosmeticsProvider>
+        <SoundProvider>
+          <ListsProvider>
       <Reminders />
         <AlertHost />
         <PaywallHost />
@@ -45,6 +49,8 @@ export default function RootLayout() {
         <Stack.Screen name="nutrition/[id]" />
       </Stack>
       <StatusBar style="dark" />
+      </ListsProvider>
+        </SoundProvider>
       </CosmeticsProvider>
     </FridgeProvider>
   );
